@@ -14,12 +14,12 @@ jobs:
     name: specs y documentación
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node (para markdownlint)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install markdownlint
         run: npm install -g markdownlint-cli2
@@ -42,6 +42,7 @@ jobs:
   tests:
     name: pruebas (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -50,10 +51,10 @@ jobs:
     env:
       UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install (lock exacto)
         run: uv sync --locked
@@ -65,3 +66,7 @@ jobs:
 
       - name: Pytest
         run: uv run pytest
+
+      - name: Construir el paquete (sin publicar)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: uv build

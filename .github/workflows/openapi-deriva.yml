@@ -1,0 +1,51 @@
+name: openapi-deriva
+
+# T15 / R30: compara cada semana las operaciones que usa el programa
+# (subir_comprobante y obtener_operacion) del OpenAPI fijado con el que sirve
+# https://api.vintu.io/openapi.json. Si difieren, abre (o comenta) un aviso.
+# Solo descarga el OpenAPI público; no usa ninguna clave.
+
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Comparar con el OpenAPI servido
+        id: comparar
+        run: |
+          set +e
+          python scripts/comparar_openapi.py > resultado.txt
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+          cat resultado.txt
+
+      - name: Avisar si difiere
+        if: steps.comparar.outputs.codigo == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          titulo="El OpenAPI servido difiere del fijado (subida)"
+          existente=$(gh issue list --state open --search "$titulo in:title" --json number --jq '.[0].number')
+          if [ -n "$existente" ]; then
+            gh issue comment "$existente" --body-file resultado.txt
+          else
+            gh issue create --title "$titulo" --body-file resultado.txt
+          fi
+          exit 1
+
+      - name: Fallo al comparar
+        if: steps.comparar.outputs.codigo != '0' && steps.comparar.outputs.codigo != '1'
+        run: exit 1

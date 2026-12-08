@@ -57,8 +57,12 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC"]
 ignore = ["S101"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["vintu_mcp_local"]
+known-local-folder = ["conftest", "doble_api"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106", "S108", "S603", "S310"]
+"tests/**" = ["S105", "S106", "S108", "S311", "S603", "S310", "ASYNC230", "ASYNC240"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
