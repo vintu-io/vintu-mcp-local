@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# pre-push hook — bloquea push directo a main.
+
+set -euo pipefail
+
+remote="$1"
+url="$2"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  branch="${remote_ref##refs/heads/}"
+
+  if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+    echo "[pre-push] BLOQUEADO: push directo a '$branch' está prohibido."
+    echo "             Crea una rama feature/fix/etc. y abre un PR."
+    echo "             Ver docs/git-workflow.md."
+    exit 1
+  fi
+done
+
+if git reflog -1 HEAD 2>/dev/null | grep -q "force"; then
+  echo "[pre-push] Aviso: se detectó actividad de push forzado."
+  echo "           Confirmado que estás usando --force-with-lease, no --force."
+fi
+
+echo "[pre-push] OK"

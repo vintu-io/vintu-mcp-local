@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# pre-commit hook — verifica integridad del servicio antes de cada commit.
+# Aplica con cualquier IA o humano.
+
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "[pre-commit] Verificando servicio..."
+
+if [ -x ./scripts/init.sh ]; then
+  ./scripts/init.sh >/dev/null || {
+    echo "  ✗ init.sh falló. Aborta commit."
+    exit 1
+  }
+  echo "  ✓ init.sh OK"
+fi
+
+if [ -x ./scripts/validate-specs.sh ]; then
+  ./scripts/validate-specs.sh >/dev/null || {
+    echo "  ✗ validate-specs.sh falló. Aborta commit."
+    exit 1
+  }
+  echo "  ✓ validate-specs.sh OK"
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  jq empty feature_list.json >/dev/null || {
+    echo "  ✗ feature_list.json no es JSON válido. Aborta commit."
+    exit 1
+  }
+  echo "  ✓ feature_list.json válido"
+fi
+
+echo "[pre-commit] OK"

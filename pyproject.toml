@@ -1,0 +1,65 @@
+[project]
+name = "vintu-mcp-local"
+version = "0.1.0"
+description = "Servidor MCP local para subir comprobantes a Vintu desde tu equipo, sin que el archivo pase por el modelo."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10,<3.14"
+authors = [{ name = "Vintu" }]
+keywords = ["mcp", "vintu", "sunat", "comprobantes"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "Natural Language :: Spanish",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+# mcp 2.3.x (la matriz de T53 de api-publica-y-mcp); la versión exacta la fija uv.lock.
+dependencies = [
+  "mcp>=2.3,<2.4",
+  "httpx>=0.27,<1",
+  "truststore>=0.10,<1",
+]
+
+[project.urls]
+Repository = "https://github.com/vintu-io/vintu-mcp-local"
+Documentation = "https://docs.vintu.io"
+
+[project.scripts]
+vintu-mcp-local = "vintu_mcp_local.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vintu_mcp_local"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.8",
+  "jsonschema>=4.20",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S603", "S310"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

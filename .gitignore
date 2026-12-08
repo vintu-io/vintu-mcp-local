@@ -1,0 +1,37 @@
+# Local environments
+.env
+.env.local
+
+# Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Dependencias (cualquier stack)
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+target/
+build/
+dist/
+vendor/
+
+# Test artifacts
+.coverage
+coverage/
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.tox/
+
+# Logs y scratch
+*.log
+scratch/
+*.local.md
+
+# Python
+*.egg-info/
+.ruff_cache/

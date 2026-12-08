@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# commit-msg hook — valida formato Conventional Commits.
+
+set -euo pipefail
+
+msg_file="$1"
+first_line=$(head -n1 "$msg_file")
+
+if [[ "$first_line" =~ ^Merge ]]; then
+  exit 0
+fi
+
+regex='^(feat|fix|spec|docs|chore|refactor|test)(\([a-z0-9_\-]+\))?: .{1,72}$'
+
+if ! [[ "$first_line" =~ $regex ]]; then
+  echo "[commit-msg] FORMATO INVÁLIDO."
+  echo "  Esperado: <tipo>(<scope>): <resumen ≤72 chars>"
+  echo "  Tipos:    feat | fix | spec | docs | chore | refactor | test"
+  echo "  Ejemplo:  feat(jwt): añade claim tenant_id (cubre R1)"
+  echo
+  echo "  Tu mensaje: $first_line"
+  exit 1
+fi

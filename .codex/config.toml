@@ -1,0 +1,14 @@
+# Configuración de Codex CLI para este servicio.
+# Las reglas de operación reales viven en AGENTS.md (raíz). Este archivo solo
+# ajusta comportamiento del CLI de Codex.
+
+project_doc = "AGENTS.md"
+
+# Aprobación de comandos: Codex pedirá confirmación antes de ejecutar
+# comandos sensibles. Los comandos prohibidos están enforced por los hooks
+# de Git (ver scripts/git-hooks/), no aquí, para que la regla aplique
+# independientemente de qué IA esté operando.
+approval_mode = "suggest"
+
+# Modelo por defecto (ajusta según tu suscripción).
+# model = "o4-mini"

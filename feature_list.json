@@ -1,0 +1,13 @@
+{
+  "service": "vintu-mcp-local",
+  "version": "1.0.0",
+  "features": [
+    {
+      "id": "F-MCPL-001",
+      "name": "mcp-local-subida",
+      "status": "in_progress",
+      "description": "Servidor MCP local (stdio) para subir comprobantes por ruta a la API pública; fase L1; contrato aprobado 2026-12-08",
+      "contract": "paraguas:specs/cross/mcp-local-subida/"
+    }
+  ]
+}

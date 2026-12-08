@@ -1,0 +1,18 @@
+{
+  "_comment": "Configuración específica de Claude Code. Las reglas duras (forbidden_commands, hooks) viven en Git, no aquí, para que apliquen también con Codex u otras IAs. Ver scripts/git-hooks/ y AGENTS.md.",
+  "rules": {
+    "default_role": "leader",
+    "require_branch_prefix": [
+      "feat/",
+      "fix/",
+      "refactor/",
+      "test/",
+      "docs/",
+      "chore/",
+      "spec/"
+    ],
+    "max_features_in_progress": 1
+  },
+  "agents_dir": ".claude/agents",
+  "source_of_truth": "AGENTS.md"
+}
