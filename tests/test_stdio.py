@@ -174,12 +174,17 @@ async def test_R19_tabla_de_errores_por_stdio(entorno, doble):
             assert len(doble.subidas()) - antes == veces
             if reintenta:
                 assert e["reintentar_en"] == 0
+            if codigo == "IDEMPOTENCY_CONFLICT":  # tabla: defecto y sugerir nuevo_intento
+                assert "nuevo_intento" in e["mensaje"] and "defecto" in e["mensaje"]
         # Estado: cada error de la API pasa tal cual, sin reintentos.
         doble.encolar("operacion", Respuesta(404, error("NOT_FOUND")))
         e = sobre(await c.call_tool("estado_subida", {"id_operacion": str(uuid.uuid4())}))
         assert e["codigo"] == "NOT_FOUND"
     assert doble.colas == {"subir": [], "operacion": []}
     assert doble.violaciones == []
+    log = registro(entorno)
+    assert log.count("evento=defecto_idempotencia") == 1
+    assert "ERROR evento=defecto_idempotencia" in log
 
 
 @pytest.mark.anyio
@@ -393,22 +398,42 @@ async def test_R22_elicitacion_acepta_rechaza_y_no_disponible(entorno, doble, mo
     assert sobre(fuera)["codigo"] == "PATH_NOT_ALLOWED"
     assert len(mensajes) == 4  # una ruta rechazada no llega a preguntarse
     assert "Factura.pdf" in mensajes[0] and RUC in mensajes[0] and "KB" in mensajes[0]
+    assert hashlib.sha256(PDF).hexdigest()[:16] in mensajes[0]
     assert len(doble.subidas()) == 1
 
 
 @pytest.mark.anyio
-async def test_R22_si_el_archivo_cambia_tras_confirmar_no_se_sube(entorno, doble):
-    ruta = entorno.archivo("x.pdf", PDF)
+@pytest.mark.parametrize("modo", ["legacy", "auto"])
+async def test_R22_si_el_archivo_cambia_tras_confirmar_no_se_sube(entorno, doble, modo):
+    """Hallazgo 3 de T16: el contenido cambia durante la confirmación SIN cambiar el
+    tamaño. En 2025-11-25 la subida se niega; en 2026-07-28 la pregunta (que lleva la
+    huella) cambia y se vuelve a preguntar, y solo se sube lo que el usuario confirmó."""
+    original = PDF + b"AAAAAAAA"
+    cambiado = PDF + b"BBBBBBBB"
+    ruta = entorno.archivo("x.pdf", original)
+    mensajes = []
 
-    async def elicitar(_ctx, _params):
-        ruta.write_bytes(PDF + b"cambiado mientras se confirmaba")
+    async def elicitar(_ctx, params):
+        mensajes.append(params.message)
+        if len(mensajes) == 1:
+            ruta.write_bytes(cambiado)
         return ElicitResult(action="accept", content={"confirmar": True})
 
     env = {"VINTU_MCP_CONFIRMAR": "siempre"}
-    async with cliente_stdio(entorno, doble, env=env, elicitation_callback=elicitar) as c:
+    async with cliente_stdio(
+        entorno, doble, modo=modo, env=env, elicitation_callback=elicitar
+    ) as c:
         r = await c.call_tool("subir_comprobante", {"ruta": str(ruta), "empresa_ruc": RUC})
-    assert sobre(r)["codigo"] == "CONFIRMATION_UNAVAILABLE"
-    assert doble.subidas() == []
+    sha_a = hashlib.sha256(original).hexdigest()[:16]
+    sha_b = hashlib.sha256(cambiado).hexdigest()[:16]
+    assert sha_a in mensajes[0]
+    if modo == "legacy":
+        assert sobre(r)["codigo"] == "CONFIRMATION_UNAVAILABLE"
+        assert doble.subidas() == [] and len(mensajes) == 1
+    else:
+        assert r.is_error is False, r.content[0].text
+        assert len(mensajes) == 2 and sha_b in mensajes[1]
+        assert [p.archivo["contenido"] for p in doble.subidas()] == [cambiado]
 
 
 @pytest.mark.anyio

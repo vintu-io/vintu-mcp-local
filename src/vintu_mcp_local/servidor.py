@@ -1,6 +1,7 @@
 """Servidor MCP stdio con exactamente dos herramientas (R3, R4, R9, R10, R12, R21, R22)."""
 
 import json
+import logging
 import warnings
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
@@ -265,7 +266,7 @@ class Programa:
 
     async def preparar(self, ctx: Context, ruta: str) -> rutas.ArchivoLeido:
         """Configuración, carpetas, *roots*, política de rutas y lectura comprobada."""
-        configuradas, _ = self.config.carpetas_vigentes()
+        configuradas, prefijos = self.config.carpetas_y_prefijos()
         if not configuradas:
             raise errores.configuracion(
                 "No hay ninguna carpeta permitida válida. El usuario tiene que indicar con "
@@ -275,7 +276,7 @@ class Programa:
         admitidas = rutas.admisibles(configuradas, roots)
         if not admitidas:
             raise errores.ruta_no_permitida("fuera_de_roots")
-        validado = rutas.validar_ruta(ruta, admitidas, configuradas)
+        validado = rutas.validar_ruta(ruta, admitidas, configuradas, prefijos=prefijos)
         return await anyio.to_thread.run_sync(rutas.leer_comprobado, validado)
 
     async def resolver_confirmacion(
@@ -294,8 +295,12 @@ class Programa:
             return NO_DISPONIBLE
         mensaje = (
             f"¿Subir «{leido.nombre}» ({tamano_legible(leido.bytes)}) a la empresa con RUC "
-            f"{empresa_ruc} en Vintu?"
+            f"{empresa_ruc} en Vintu? Huella SHA-256: {leido.sha256[:16]}…"
         )
+        # La huella va en el texto a propósito: con la revisión 2026-07-28 el SDK solo acepta
+        # la respuesta si la pregunta se repite idéntica en la ronda siguiente, y el
+        # resolutor vuelve a leer el archivo. Si el contenido cambió (aunque no el tamaño),
+        # la pregunta cambia, la respuesta anterior se descarta y se pregunta otra vez.
         self._confirmados[(ruta, empresa_ruc)] = leido.sha256
         return Elicit(mensaje, Confirmacion)
 
@@ -347,6 +352,24 @@ class Programa:
                     clave, empresa_ruc, leido, key
                 )
         except errores.ErrorHerramienta as exc:
+            if exc.codigo == "IDEMPOTENCY_CONFLICT":
+                # Con la key derivada no debería ocurrir nunca: la key incluye todo lo que
+                # entra en la huella del servidor. Es un defecto, y así se registra.
+                registro.evento(
+                    "defecto_idempotencia",
+                    logging.ERROR,
+                    sha=sha,
+                    codigo=exc.codigo,
+                    http=exc.http,
+                    id_peticion=exc.id_peticion,
+                )
+                exc.mensaje = (
+                    "Vintu ya recibió otra solicitud con la misma key (409 IDEMPOTENCY_CONFLICT). "
+                    "Con la key que deriva este programa no debería ocurrir: es un defecto; "
+                    "avisa a soporte con el id_peticion. Si el usuario quiere subirlo igualmente, "
+                    "repite la llamada con nuevo_intento=2."
+                )
+                return exc.resultado()
             registro.evento(
                 "subida_rechazada",
                 sha=sha,

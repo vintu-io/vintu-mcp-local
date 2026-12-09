@@ -41,3 +41,19 @@ def test_R30_detecta_cambios_en_lo_que_se_usa_e_ignora_el_resto(tmp_path, capsys
     ajeno["paths"]["/v1/empresas"] = {}
     archivo.write_text(json.dumps(ajeno), "utf-8")
     assert comparar.main(["--servido", str(archivo)]) == 0
+
+
+def test_R30_fallo_de_red_sale_con_2_y_no_con_1(monkeypatch, tmp_path):
+    import urllib.error
+
+    def sin_red(*_a, **_k):
+        raise urllib.error.URLError("sin red")
+
+    monkeypatch.setattr(comparar.urllib.request, "urlopen", sin_red)
+    assert comparar.main([]) == 2
+    roto = tmp_path / "roto.json"
+    roto.write_text("<html>no es json</html>", "utf-8")
+    assert comparar.main(["--servido", str(roto)]) == 2
+    lista = tmp_path / "lista.json"
+    lista.write_text("[]", "utf-8")
+    assert comparar.main(["--servido", str(lista)]) == 2

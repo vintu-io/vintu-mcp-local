@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ntpath
 import os
+import posixpath
 import re
 import stat
 from collections.abc import Iterable, Sequence
@@ -193,47 +194,82 @@ def _extension(nombre: str) -> str:
     return os.path.splitext(nombre)[1].lower()
 
 
+def contencion_lexica(ruta: str, prefijos: Sequence[str], *, windows: bool) -> str | None:
+    """El prefijo que contiene a `ruta` comparando solo cadenas, sin tocar el disco ni la
+    red. `ruta` y los prefijos son absolutos; sin distinguir mayúsculas en Windows."""
+    pm = ntpath if windows else posixpath
+    normal = pm.normcase(pm.normpath(ruta))
+    for prefijo in prefijos:
+        base = pm.normcase(pm.normpath(prefijo))
+        try:
+            if pm.commonpath([base, normal]) == base:
+                return prefijo
+        except ValueError:  # otra unidad u otro servidor
+            continue
+    return None
+
+
 def validar_ruta(
     ruta: str,
     admitidas: Sequence[str],
     configuradas: Sequence[str],
     *,
+    prefijos: Sequence[str] | None = None,
     windows: bool = ES_WINDOWS,
 ) -> ArchivoValidado:
     """Comprueba la ruta sin abrir el archivo. `admitidas` (reales) son las carpetas
     configuradas recortadas por los *roots*; `configuradas` (reales), las de la
-    configuración, contra las que se miden los componentes ocultos."""
+    configuración, contra las que se miden los componentes ocultos; `prefijos`, las
+    carpetas configuradas tal como se escribieron y como rutas reales, para la contención
+    léxica previa a cualquier acceso al disco."""
     if not isinstance(ruta, str) or not ruta.strip():
         raise errores.ErrorHerramienta(errores.VALIDATION_ERROR, "Falta la ruta del archivo.")
+    pm = ntpath if windows else posixpath
     unc_permitido = any(es_unc(c, windows) for c in admitidas)
     motivo = forma_sospechosa(ruta, windows=windows, unc_permitido=unc_permitido)
     if motivo is None and ruta.startswith("~"):
-        ruta = os.path.expanduser(ruta)
+        ruta = os.path.expanduser(ruta)  # solo lee el entorno
         motivo = forma_sospechosa(ruta, windows=windows, unc_permitido=unc_permitido)
     if motivo is not None:
         raise _no_permitida(motivo)
+    # Un `..` permite salir y volver a entrar («P/../fuera/x/../../P/a.xml»), y resolverlo
+    # obligaría a mirar en el disco lo que hay fuera. Un comprobante no lo necesita.
+    if ".." in re.split(r"[\\/]" if windows else r"/", ruta):
+        raise _no_permitida("recorrido")
 
-    if not os.path.isabs(ruta):
+    if not pm.isabs(ruta):
         if len(admitidas) != 1:
             raise errores.ErrorHerramienta(
                 errores.VALIDATION_ERROR,
                 "Hay varias carpetas permitidas: pasa la ruta absoluta del archivo.",
             )
-        ruta = os.path.join(admitidas[0], ruta)
+        ruta = pm.join(admitidas[0], ruta)
 
-    # 4. Contención antes que existencia: con la ruta resuelta de forma no estricta (sigue
-    # `..` y los enlaces que existen), la misma respuesta exista o no el archivo.
-    laxa = os.path.realpath(ruta)
-    if _contenedora(laxa, admitidas) is None:
+    # 4. Contención ANTES de tocar el disco o la red: solo con cadenas. Una ruta de fuera
+    # (también una UNC de otro servidor) se rechaza sin `realpath`, `stat` ni `open`, y la
+    # respuesta es la misma exista o no.
+    lexica = pm.normpath(ruta)
+    prefijo = contencion_lexica(lexica, list(prefijos or configuradas), windows=windows)
+    if prefijo is None:
         raise _no_permitida("fuera")
-    if _oculta(laxa, configuradas):
+    relativa = pm.relpath(pm.normcase(lexica), pm.normcase(pm.normpath(prefijo)))
+    if any(c.startswith(".") for c in _componentes(relativa)):
         raise _no_permitida("oculto")
-    if _extension(laxa) not in EXTENSIONES:
+    if _extension(pm.basename(lexica)) not in EXTENSIONES:
         raise _extension_no_admitida()
 
+    # Desde aquí solo se mira dentro de una carpeta configurada (sin `..`), y lo de fuera
+    # solo se alcanza por un enlace que ya está dentro.
     try:
         real = os.path.realpath(ruta, strict=True)
     except (FileNotFoundError, NotADirectoryError):
+        # Un enlace de dentro hacia fuera no debe servir de oráculo: si la ruta resuelta
+        # sale, se responde lo mismo que si existiera.
+        laxa = os.path.realpath(ruta)
+        if _contenedora(laxa, admitidas) is None:
+            raise _no_permitida("fuera") from None
+        if _oculta(laxa, configuradas):
+            raise _no_permitida("oculto") from None
         raise errores.ErrorHerramienta(
             errores.FILE_NOT_FOUND,
             "No hay ningún archivo en esa ruta dentro de las carpetas permitidas; pide al "
@@ -242,7 +278,6 @@ def validar_ruta(
     except OSError:  # bucle de enlaces, permiso denegado…
         raise _no_permitida("no_resoluble") from None
 
-    # La ruta real puede diferir de la laxa si algo cambió entre medias: se repite todo.
     if _contenedora(real, admitidas) is None:
         raise _no_permitida("fuera")
     if _oculta(real, configuradas):

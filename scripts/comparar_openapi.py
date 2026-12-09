@@ -5,7 +5,8 @@ Uso:
     python scripts/comparar_openapi.py --servido otro.json   # contra un archivo
 
 Compara las operaciones `subir_comprobante` y `obtener_operacion` y los esquemas a los que
-remiten, de forma canónica. Sale con 1 y una lista de diferencias si no coinciden. Solo
+remiten, de forma canónica. Sale con 1 y una lista de diferencias si no coinciden, y
+con 2 si no pudo obtener o leer el OpenAPI servido. Solo
 descarga el OpenAPI público: no usa ninguna clave.
 """
 
@@ -81,12 +82,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--servido", help="archivo con el OpenAPI servido (por omisión, la URL)")
     args = parser.parse_args(argv)
     fijado = json.loads(FIJADO.read_text("utf-8"))
-    if args.servido:
-        servido = json.loads(Path(args.servido).read_text("utf-8"))
-    else:
-        peticion = urllib.request.Request(URL, headers={"User-Agent": "vintu-mcp-local-ci"})
-        with urllib.request.urlopen(peticion, timeout=30) as respuesta:  # noqa: S310
-            servido = json.loads(respuesta.read().decode("utf-8"))
+    try:
+        if args.servido:
+            servido = json.loads(Path(args.servido).read_text("utf-8"))
+        else:
+            peticion = urllib.request.Request(URL, headers={"User-Agent": "vintu-mcp-local-ci"})
+            with urllib.request.urlopen(peticion, timeout=30) as respuesta:  # noqa: S310
+                servido = json.loads(respuesta.read().decode("utf-8"))
+        if not isinstance(servido, dict):
+            raise ValueError("el OpenAPI servido no es un objeto JSON")
+    except (OSError, ValueError) as exc:
+        # Red, TLS, HTTP o JSON ilegible: no se pudo comparar, que no es lo mismo que
+        # «difiere». Código 2, para que la CI no abra un aviso falso.
+        print(f"No se pudo obtener el OpenAPI servido: {type(exc).__name__}", file=sys.stderr)
+        return 2
     lista = diferencias(recorte(fijado), recorte(servido))
     if lista:
         print("El OpenAPI servido difiere del fijado en las operaciones que usa el programa:")

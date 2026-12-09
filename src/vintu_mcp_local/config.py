@@ -53,6 +53,25 @@ class Config:
         """Rutas reales de las carpetas admisibles ahora mismo, y las rechazadas."""
         return resolver_carpetas(self.carpetas)
 
+    def carpetas_y_prefijos(self) -> tuple[list[str], list[str]]:
+        """Carpetas admisibles (reales) y los prefijos para la contención léxica: cada
+        carpeta válida tal como se escribió y como ruta real (un enlace o `/var` frente a
+        `/private/var` en macOS no deben rechazar una ruta legítima)."""
+        validas: list[str] = []
+        prefijos: list[str] = []
+        for cruda in self.carpetas:
+            try:
+                real = validar_carpeta(cruda)
+            except ValueError:
+                continue
+            escrita = os.path.normpath(os.path.expanduser(cruda.strip()))
+            for prefijo in (escrita, real):
+                if prefijo not in prefijos:
+                    prefijos.append(prefijo)
+            if real not in validas:
+                validas.append(real)
+        return validas, prefijos
+
 
 def _carpeta_personal() -> str | None:
     home = os.path.expanduser("~")
@@ -65,8 +84,10 @@ def _carpeta_personal() -> str | None:
 
 
 def es_raiz(real: str) -> bool:
-    """`/`, `C:\\`, o la raíz de un recurso UNC: su padre es ella misma."""
-    return os.path.dirname(real) == real
+    """`/`, `C:\\`, la raíz de un recurso UNC (su padre es ella misma) o la raíz de un
+    volumen montado (`/mnt/d`, `/Volumes/Disco`, `/media/usb`, una unidad montada en una
+    carpeta de NTFS)."""
+    return os.path.dirname(real) == real or os.path.ismount(real)
 
 
 def contiene(carpeta: str, ruta: str) -> bool:

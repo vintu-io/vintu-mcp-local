@@ -16,7 +16,7 @@ estado de cada tarea se marca aquí y en el contrato.
 - [x] T13. Pruebas unitarias de la política de rutas en CI con Linux, Windows y macOS, y Python 3.10 a 3.13: `..`, absolutas fuera, enlaces simbólicos y uniones hacia fuera y hacia dentro, enlaces duros, ocultos, flujos alternativos, nombres de dispositivo, `\\?\`, UNC, mayúsculas, FIFO y directorios, 0 bytes, 10 MB y 10 MB + 1, extensión y firma cruzadas, carrera entre validar y abrir, e intersección con *roots*. Más el vector de la key y el rechazo de la carpeta personal (cubre R6, cubre R11, cubre R12, cubre R13, cubre R14, cubre R15, cubre R28). Hecha: 237 pruebas en verde en local con Windows y Linux; la matriz de la CI (Linux, Windows y macOS con Python 3.10 a 3.13) corre en la PR. La comparación del nombre con la función real de la pasarela se ejecuta con `VINTU_API_SRC` (el repositorio de la pasarela es privado).
 - [x] T14. Copiar en `openapi/v1.json` el OpenAPI de `vintu-api` con su commit; construir un doble de la API cuyas respuestas se validen contra él, y probar por stdio con el cliente del SDK: lista exacta de herramientas y anotaciones, cada fila de la tabla de errores, `Retry-After`, corte sin respuesta seguido de la misma key, `409 IDEMPOTENCY_IN_PROGRESS`, dos subidas simultáneas serializadas, `nuevo_intento`, redirección no seguida, y que ni la clave ni la ruta ni el contenido aparecen en resultados ni registros (cubre R3, cubre R4, cubre R5, cubre R8, cubre R9, cubre R10, cubre R16, cubre R17, cubre R19, cubre R20, cubre R21, cubre R24, cubre R29). Hecha: doble en `tests/doble_api.py` que valida peticiones y respuestas con `openapi/v1.json` (vintu-api `4649be4`); `tests/test_stdio.py` y `tests/test_simulacro.py` con el cliente del SDK por stdio.
 - [ ] T15. Trabajo programado de CI que compare las operaciones `subir_comprobante` y `obtener_operacion` del OpenAPI fijado con el de `https://api.vintu.io/openapi.json` y abra un aviso si difieren (cubre R2, cubre R30). Código hecho, sin cerrar: `scripts/comparar_openapi.py`, su prueba sin red y `.github/workflows/openapi-deriva.yml` (semanal y manual, abre un aviso si difiere). Falta la primera ejecución en GitHub con un aviso de prueba, que necesita la PR fusionada.
-- [ ] T16. Revisión independiente (reviewer BMAD) del código y del modelo de amenazas, con los hallazgos corregidos antes de cerrar L1 (cubre R28, cubre R29, cubre R31). Pendiente: revisión independiente.
+- [ ] T16. Revisión independiente (reviewer BMAD) del código y del modelo de amenazas, con los hallazgos corregidos antes de cerrar L1 (cubre R28, cubre R29, cubre R31). Revisión independiente hecha el 2026-12-08; corregidos sus hallazgos 1, 2, 3, 5, 6, 7 y 8; el 4 y el 7b quedan como deuda para L2 (`design.md`). Falta su conformidad final.
 
 ## Cobertura R↔test
 
@@ -31,20 +31,20 @@ estado de cada tarea se marca aquí y en el contrato.
 | R8 | `test_R8_reintentos_misma_key_retry_after_plazo`, `test_R8_plazo_total_de_150_segundos`, `test_R8_corte_retry_after_e_in_progress_con_la_misma_key` |
 | R9 | `test_R9_dos_subidas_serializadas` (stdio) |
 | R10 | `test_R10_estado_uuid_y_espera` (stdio), `test_R10_estado_no_reintenta_y_pasa_el_error` |
-| R11 | `test_R11_*` de `tests/test_config.py`, `test_R11_sin_carpetas_validas_configuration_error` (stdio) |
+| R11 | `test_R11_*` de `tests/test_config.py` (incluida `test_R11_rechaza_la_raiz_de_un_volumen_montado`), `test_R11_sin_carpetas_validas_configuration_error` (stdio) |
 | R12 | `test_R12_roots_solo_restringen`, `test_R12_roots_solo_restringen_y_su_fallo_no_impide` (stdio), `test_R12_con_la_revision_2026_los_roots_no_se_consultan` |
-| R13 | `test_R13_contencion_antes_de_existencia` y el resto de `test_R13_*`; `tests/test_simulacro.py` |
-| R14 | `test_R14_*` (ocultos, ADS, dispositivos, UNC, enlace duro, no regular); `tests/test_simulacro.py` |
+| R13 | `test_R13_contencion_antes_de_existencia`, `test_R13_salir_y_volver_a_entrar_no_es_un_oraculo`, `test_R13_contencion_lexica_sin_tocar_el_disco` y el resto de `test_R13_*`; `tests/test_simulacro.py` |
+| R14 | `test_R14_*` (ocultos, ADS, dispositivos, UNC, `test_R14_unc_de_otro_servidor_sin_tocar_la_red`, enlace duro, no regular); `tests/test_simulacro.py` |
 | R15 | `test_R15_*` (extensión, tamaño, firma y carreras) |
 | R16 | `test_R16_url_base_*`, `test_R16_redireccion_no_seguida_y_respuesta_inesperada_sin_eco` (stdio) |
 | R17 | `test_R17_clave_solo_de_entorno_con_prefijo`, `test_R17_sin_clave_configuration_error_sin_llamar` (stdio) |
-| R19 | `test_R19_tabla_de_errores`, `test_R19_tabla_de_errores_por_stdio` |
+| R19 | `test_R19_tabla_de_errores`, `test_R19_tabla_de_errores_por_stdio` (incluido el defecto `IDEMPOTENCY_CONFLICT`) |
 | R20 | `test_R20_respuesta_inesperada_sin_eco` |
 | R21 | `test_R5_R21_subida_resultado_sin_ruta_ni_contenido` (valida contra el `outputSchema`) |
-| R22 | `test_R22_elicitacion_acepta_rechaza_y_no_disponible` (dos revisiones), `test_R22_si_el_archivo_cambia_tras_confirmar_no_se_sube`, `test_R22_sin_elicitacion_en_el_cliente_falla_cerrada` |
+| R22 | `test_R22_elicitacion_acepta_rechaza_y_no_disponible` (dos revisiones), `test_R22_si_el_archivo_cambia_tras_confirmar_no_se_sube` (dos revisiones), `test_R22_sin_elicitacion_en_el_cliente_falla_cerrada` |
 | R24 | `test_R24_registros_en_stderr_sin_datos`, `tests/test_registro.py` |
 | R25 | `test_R25_version_del_paquete_coincide_con_pyproject`, `test_R25_version_por_subproceso`; `uv.lock` con `mcp` 2.3.0; publicación en L2 |
 | R26 | Repositorio creado y registrado; `scripts/init.sh` en verde |
 | R28 | CI en Linux, Windows y macOS (`tests/test_rutas.py`) |
 | R29 | `tests/test_stdio.py` contra `tests/doble_api.py` validado con el OpenAPI |
-| R30 | `tests/test_comparar_openapi.py`; trabajo `openapi-deriva` |
+| R30 | `tests/test_comparar_openapi.py` (incluido `test_R30_fallo_de_red_sale_con_2_y_no_con_1`); trabajo `openapi-deriva` |

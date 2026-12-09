@@ -100,9 +100,9 @@ def test_R13_contencion_antes_de_existencia(entorno, existe):
         fuera.write_bytes(PDF)
     absoluta = codigo(entorno, fuera)
     recorrido = codigo(entorno, entorno.carpeta / ".." / "home" / "nomina.pdf")
+    assert absoluta.motivo == "fuera" and recorrido.motivo == "recorrido"
     for error in (absoluta, recorrido):
         assert error.codigo == "PATH_NOT_ALLOWED"
-        assert error.motivo == "fuera"
     # Mismo código y mismo mensaje exista o no: no hay oráculo.
     assert absoluta.mensaje == recorrido.mensaje
 
@@ -110,7 +110,122 @@ def test_R13_contencion_antes_de_existencia(entorno, existe):
 def test_R13_recorrido_por_carpeta_inexistente(entorno):
     (entorno.home / "x.pdf").write_bytes(PDF)
     ruta = entorno.carpeta / "no-existe" / ".." / ".." / "home" / "x.pdf"
-    assert codigo(entorno, ruta).motivo == "fuera"
+    assert codigo(entorno, ruta).motivo == "recorrido"
+
+
+class Espia:
+    """Registra toda llamada que toque el disco o la red durante la validación."""
+
+    def __init__(self, monkeypatch):
+        self.llamadas: list[tuple[str, str]] = []
+        for modulo, nombre in (
+            (os, "lstat"),
+            (os, "stat"),
+            (os, "open"),
+            (os, "scandir"),
+            (os.path, "realpath"),
+            (os.path, "exists"),
+            (os.path, "isdir"),
+        ):
+            original = getattr(modulo, nombre)
+            monkeypatch.setattr(modulo, nombre, self._envolver(nombre, original))
+
+    def _envolver(self, nombre, original):
+        def llamada(*args, **kwargs):
+            self.llamadas.append((nombre, str(args[0]) if args else ""))
+            return original(*args, **kwargs)
+
+        return llamada
+
+
+@pytest.mark.parametrize("existe", [True, False])
+def test_R13_salir_y_volver_a_entrar_no_es_un_oraculo(entorno, monkeypatch, existe):
+    """Caso del revisor (T16): con `P/x.xml`, la ruta `P/../fuera/nomina.xlsx/../../P/x.xml`
+    no puede responder distinto según exista `fuera/nomina.xlsx`, ni mirar fuera."""
+    entorno.archivo("x.xml", XML)
+    fuera = entorno.raiz / "fuera"
+    fuera.mkdir()
+    if existe:
+        (fuera / "nomina.xlsx").write_bytes(b"x")
+    nombre = entorno.carpeta.name
+    ruta = os.path.join(
+        str(entorno.carpeta), "..", "fuera", "nomina.xlsx", "..", "..", nombre, "x.xml"
+    )
+    configuradas = _carpetas(entorno)
+    espia = Espia(monkeypatch)
+    with pytest.raises(errores.ErrorHerramienta) as exc:
+        validar_ruta(ruta, configuradas, configuradas)
+    monkeypatch.undo()
+    assert (exc.value.codigo, exc.value.motivo) == ("PATH_NOT_ALLOWED", "recorrido")
+    assert espia.llamadas == []
+
+
+@pytest.mark.parametrize("relativa", ["../home/x.pdf", "nomina.pdf", "otra/x.pdf"])
+def test_R13_contencion_lexica_sin_tocar_el_disco(entorno, monkeypatch, relativa):
+    """Una ruta absoluta fuera de las carpetas se rechaza sin realpath, stat ni open."""
+    (entorno.home / "x.pdf").write_bytes(PDF)
+    ruta = str(entorno.raiz / "home" / relativa)
+    configuradas = _carpetas(entorno)
+    espia = Espia(monkeypatch)
+    with pytest.raises(errores.ErrorHerramienta) as exc:
+        validar_ruta(ruta, configuradas, configuradas)
+    monkeypatch.undo()
+    assert exc.value.codigo == "PATH_NOT_ALLOWED"
+    assert espia.llamadas == []
+
+
+def test_R13_prefijo_escrito_admite_la_carpeta_por_su_enlace(entorno):
+    """La contención léxica acepta la carpeta tal como se configuró (un enlace) además de
+    su ruta real; la comprobación real va después."""
+    enlace = entorno.raiz / "atajo"
+    _symlink(entorno.carpeta, enlace, directorio=True)
+    entorno.archivo("x.pdf", PDF)
+    configuradas = _carpetas(entorno)
+    prefijos = [str(enlace), *configuradas]
+    validado = validar_ruta(str(enlace / "x.pdf"), configuradas, configuradas, prefijos=prefijos)
+    assert validado.real == os.path.realpath(entorno.carpeta / "x.pdf")
+    with pytest.raises(errores.ErrorHerramienta):
+        validar_ruta(str(enlace / "x.pdf"), configuradas, configuradas)  # sin el prefijo
+
+
+def test_R14_unc_de_otro_servidor_sin_tocar_la_red(monkeypatch):
+    """Con la carpeta `\\\\nas\\comprobantes`, una UNC de otro servidor no llega a realpath,
+    stat ni open (Windows intentaría SMB o WebDAV y podría filtrar el hash NTLM)."""
+    carpeta = "\\\\nas\\comprobantes"
+    espia = Espia(monkeypatch)
+    for ruta in (
+        "\\\\atacante.example\\x\\y.pdf",
+        "//atacante.example/x/y.pdf",
+        "\\\\nas\\otro-recurso\\y.pdf",
+        "C:\\Users\\yo\\y.pdf",
+    ):
+        with pytest.raises(errores.ErrorHerramienta) as exc:
+            validar_ruta(ruta, [carpeta], [carpeta], windows=True)
+        assert (exc.value.codigo, exc.value.motivo) == ("PATH_NOT_ALLOWED", "fuera")
+    monkeypatch.undo()
+    assert espia.llamadas == []
+
+
+def test_R13_contencion_lexica_en_windows_sin_mayusculas():
+    assert (
+        rutas.contencion_lexica("c:\\COMPROBANTES\\x.pdf", ["C:\\Comprobantes"], windows=True)
+        == "C:\\Comprobantes"
+    )
+    assert (
+        rutas.contencion_lexica("C:\\Comprobantes 2\\x.pdf", ["C:\\Comprobantes"], windows=True)
+        is None
+    )
+    assert rutas.contencion_lexica("/a/bc/x.pdf", ["/a/b"], windows=False) is None
+
+
+def test_R13_enlace_de_dentro_hacia_fuera_inexistente_no_es_oraculo(entorno):
+    fuera = entorno.raiz / "fuera"
+    fuera.mkdir()
+    (fuera / "si.pdf").write_bytes(PDF)
+    _symlink(fuera, entorno.carpeta / "enlace", directorio=True)
+    si = codigo(entorno, entorno.carpeta / "enlace" / "si.pdf")
+    no = codigo(entorno, entorno.carpeta / "enlace" / "no.pdf")
+    assert (si.codigo, si.motivo) == (no.codigo, no.motivo) == ("PATH_NOT_ALLOWED", "fuera")
 
 
 def test_R13_dentro_pero_inexistente_es_file_not_found(entorno):

@@ -45,6 +45,27 @@ def test_R11_rechaza_la_raiz(entorno):
     ]
 
 
+def test_R11_rechaza_la_raiz_de_un_volumen_montado(entorno, monkeypatch):
+    """`/mnt/d`, `/Volumes/Disco` o `/media/usb` no tienen padre igual a sí mismos, pero
+    son la raíz de un volumen: `os.path.ismount` (hallazgo 5 de T16)."""
+    real = os.path.realpath(entorno.carpeta)
+    original = os.path.ismount
+    monkeypatch.setattr(os.path, "ismount", lambda p: p == real or original(p))
+    _, rechazadas = config.resolver_carpetas([str(entorno.carpeta)])
+    assert [r.motivo for r in rechazadas] == [
+        "es la raíz de una unidad o de un sistema de archivos"
+    ]
+
+
+@pytest.mark.skipif(ES_WINDOWS, reason="puntos de montaje de POSIX")
+def test_R11_rechaza_un_punto_de_montaje_real(entorno):
+    montajes = [m for m in ("/proc", "/dev", "/sys") if os.path.isdir(m) and os.path.ismount(m)]
+    if not montajes:
+        pytest.skip("sin punto de montaje conocido")
+    _, rechazadas = config.resolver_carpetas(montajes[:1])
+    assert len(rechazadas) == 1 and "raíz" in rechazadas[0].motivo
+
+
 def test_R11_rechaza_la_carpeta_personal_y_lo_que_la_contiene(entorno):
     validas, rechazadas = config.resolver_carpetas(
         [str(entorno.home), "~", str(entorno.raiz), str(entorno.carpeta)]

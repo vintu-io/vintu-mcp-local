@@ -2,7 +2,8 @@ name: openapi-deriva
 
 # T15 / R30: compara cada semana las operaciones que usa el programa
 # (subir_comprobante y obtener_operacion) del OpenAPI fijado con el que sirve
-# https://api.vintu.io/openapi.json. Si difieren, abre (o comenta) un aviso.
+# https://api.vintu.io/openapi.json. Si difieren, abre (o comenta) un aviso; si no
+# puede descargarlo (código 2), el trabajo falla sin abrir aviso.
 # Solo descarga el OpenAPI público; no usa ninguna clave.
 
 on:
@@ -18,9 +19,9 @@ jobs:
   comparar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -37,6 +38,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Solo una diferencia real abre aviso; una excepción inesperada también sale con 1.
+          grep -q '^El OpenAPI servido difiere' resultado.txt || { echo "Salida inesperada"; exit 1; }
           titulo="El OpenAPI servido difiere del fijado (subida)"
           existente=$(gh issue list --state open --search "$titulo in:title" --json number --jq '.[0].number')
           if [ -n "$existente" ]; then
@@ -46,6 +49,8 @@ jobs:
           fi
           exit 1
 
-      - name: Fallo al comparar
+      - name: Fallo al comparar (sin aviso)
         if: steps.comparar.outputs.codigo != '0' && steps.comparar.outputs.codigo != '1'
-        run: exit 1
+        run: |
+          echo "No se pudo obtener o leer el OpenAPI servido (código ${{ steps.comparar.outputs.codigo }}); no se abre aviso."
+          exit 1
