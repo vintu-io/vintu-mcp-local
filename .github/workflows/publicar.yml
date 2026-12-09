@@ -1,0 +1,110 @@
+name: publicar
+
+# Publicación en PyPI con publicación de confianza (T17, R25). Sin secretos: PyPI
+# confía en este flujo (`publicar.yml`), en este repositorio y en el entorno `pypi`,
+# que exige la aprobación de un revisor en Actions → Review deployments.
+#
+# - Una etiqueta `vX.Y.Z` empujada a GitHub lo lanza; también a mano, con la etiqueta.
+# - Solo publica una etiqueta cuyo commit está en `main` y cuya versión coincide con
+#   `pyproject.toml` y con `__version__`.
+# - La acción de PyPI genera y sube las atestaciones (PEP 740) de los artefactos.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: "Etiqueta ya empujada a publicar (p. ej. v0.1.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  construir:
+    name: construir y comprobar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Por variable de entorno, nunca interpolado en el script (inyección).
+      ETIQUETA: ${{ github.event_name == 'workflow_dispatch' && inputs.etiqueta || github.ref_name }}
+    steps:
+      - name: Validar la etiqueta
+        run: |
+          if ! [[ "$ETIQUETA" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Etiqueta no válida: se espera vX.Y.Z"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.ETIQUETA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: La etiqueta está en main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "El commit de $ETIQUETA no está en main"; exit 1; }
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: La versión coincide con la etiqueta
+        run: |
+          VERSION=$(uv run --locked --no-dev python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          CODIGO=$(uv run --locked --no-dev python -c "import vintu_mcp_local;print(vintu_mcp_local.__version__)")
+          echo "etiqueta=$ETIQUETA pyproject=$VERSION __version__=$CODIGO"
+          [ "v$VERSION" = "$ETIQUETA" ] && [ "$CODIGO" = "$VERSION" ] \
+            || { echo "La versión no coincide con la etiqueta"; exit 1; }
+
+      - name: Pruebas
+        run: |
+          uv sync --locked
+          uv run ruff check
+          uv run pytest -q
+
+      - name: Construir
+        run: |
+          rm -rf dist
+          uv build
+          ls -l dist
+          VERSION="${ETIQUETA#v}"
+          test -f "dist/vintu_mcp_local-$VERSION-py3-none-any.whl"
+          test -f "dist/vintu_mcp_local-$VERSION.tar.gz"
+          sha256sum dist/*
+
+      - name: Subir los artefactos
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  publicar:
+    name: publicar en PyPI
+    needs: construir
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/vintu-mcp-local/
+    permissions:
+      id-token: write
+    steps:
+      - name: Descargar los artefactos
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publicar (publicación de confianza, con atestaciones)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: true

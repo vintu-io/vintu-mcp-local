@@ -99,9 +99,36 @@ estricta. Ninguna amplía lo que el programa puede leer ni cambia el servidor.
   `realpath(strict)` y la apertura (caso A3, que exige un agente con shell en el
   equipo). La comprobación de la ruta real del descriptor tras abrir queda para
   L2.
-- **`uvx vintu-mcp-local@0.1.0` resuelve los rangos de `pyproject.toml`, no el
-  lock.** En L2 se decide entre fijar versiones exactas en las dependencias
-  publicadas o documentar el riesgo.
+- ~~`uvx vintu-mcp-local@0.1.0` resuelve los rangos de `pyproject.toml`, no el
+  lock.~~ Resuelto en L2; ver «Publicación (L2)».
+
+## Publicación (L2)
+
+- **Dependencias directas fijadas a la versión exacta** del lock: `mcp==2.3.0`,
+  `httpx==0.29.0` y `truststore==0.10.5` (deuda 7b). `uvx` no lee `uv.lock`, así que
+  con un rango una versión nueva de cualquiera de las tres correría en el equipo
+  del contador, con acceso a sus carpetas y a su clave, sin haber pasado por la
+  CI. Son las tres que tocan la superficie sensible: el protocolo, el cliente
+  HTTP y la verificación TLS. `tests/test_version.py` exige que coincidan con el
+  lock. Como `uvx` aísla cada herramienta en su propio entorno, fijar las
+  versiones no provoca conflictos con otros paquetes del usuario.
+- **Las transitivas no se fijan** (pydantic, anyio, starlette, uvicorn, pyjwt,
+  cryptography…): quedan con los rangos que declara cada paquete. Fijar el árbol
+  entero en los metadatos, con marcadores por plataforma, obligaría a publicar
+  una versión cada vez que cambia una dependencia indirecta y acopla el paquete
+  a la resolución de un solo momento. **Riesgo asumido (A7):** una versión
+  maliciosa de una transitiva, publicada después de la nuestra, entraría en una
+  instalación nueva. La mitigación que puede documentar la guía (L3) para quien
+  quiera reproducibilidad total es `uvx --exclude-newer <fecha> vintu-mcp-local@0.1.0`,
+  que no instala nada publicado después de esa fecha. Se revisa en cada versión.
+- **Publicación de confianza** desde `.github/workflows/publicar.yml`:
+  - lo lanza una etiqueta `vX.Y.Z` o se lanza a mano;
+  - comprueba que el commit esté en `main` y que la versión coincida con la etiqueta y
+    con `__version__`; pasa las pruebas y construye;
+  - el trabajo de publicación solo tiene `id-token: write`, espera la aprobación del
+    entorno `pypi` y publica con `pypa/gh-action-pypi-publish` fijado por SHA, con
+    atestaciones PEP 740.
+  - Sin secretos. Pasos para el humano en `docs/publicacion.md`.
 
 ## Alternativa descartada
 

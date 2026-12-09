@@ -6,9 +6,9 @@ le pasa la **ruta** de un PDF, XML, JPG o PNG; el programa lo lee del disco,
 solo dentro de las carpetas que tú permitiste, y lo sube a tu cuenta con la API
 pública (`POST /v1/comprobantes`). **El archivo nunca pasa por la conversación.**
 
-> **Estado:** en desarrollo (fase L1). Aún **no está publicado en PyPI** y no
-> hay guía en docs.vintu.io. No lo uses con una clave real hasta que se publique
-> la versión 0.1.0.
+> **Estado:** preparando la publicación de la 0.1.0 (fase L2). Aún **no está
+> publicado en PyPI** y no hay guía en docs.vintu.io. Úsalo siempre con la versión
+> fijada (`uvx vintu-mcp-local@0.1.0`).
 
 ## Qué hace y qué no
 
@@ -77,7 +77,8 @@ uv run ruff check && uv run ruff format --check
 uv run pytest
 ```
 
-La CI corre las pruebas en Linux, Windows y macOS con Python 3.10 a 3.13.
+La CI corre las pruebas en Linux, Windows y macOS con Python 3.10 a 3.13. Cómo se
+publica una versión: [`docs/publicacion.md`](docs/publicacion.md).
 Reglas para agentes y flujo de trabajo: [`AGENTS.md`](AGENTS.md).
 
 ## Licencia
