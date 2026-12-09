@@ -27,7 +27,7 @@ ni borra nada y no escribe en tu disco.
 | Variable u opción | Para qué |
 | --- | --- |
 | `VINTU_API_KEY` | Clave de API (`vk_live_…`). Usa una clave **dedicada** con solo el permiso «Subir comprobantes» (`comprobantes:escribir`), distinta de la del MCP remoto de lectura |
-| `--carpeta <ruta>` (repetible) o `VINTU_MCP_CARPETAS` | Carpetas desde las que se puede subir (en la variable, separadas por `;` en Windows y `:` en Linux y macOS). Si se pasa alguna `--carpeta`, la variable se ignora. No se admiten la raíz de una unidad ni tu carpeta personal |
+| `--carpeta <ruta>` (repetible) o `VINTU_MCP_CARPETAS` | Carpetas desde las que se puede subir (en la variable, separadas por `;` en Windows y `:` en Linux y macOS). Si se pasa alguna `--carpeta`, la variable se ignora. No se admiten la raíz de una unidad o de un volumen ni tu carpeta personal |
 | `VINTU_MCP_CONFIRMAR=siempre` | Pide confirmación en tu cliente antes de cada subida (si el cliente no lo admite, la subida se rechaza) |
 | `VINTU_API_URL` | Solo para pruebas; por omisión `https://api.vintu.io` |
 
@@ -51,8 +51,9 @@ el archivo y sin tocar la red**. Las reglas:
 
 - Solo se lee dentro de las carpetas configuradas; los *roots* del cliente solo
   pueden restringirlas.
-- Primero se comprueba **dónde** está la ruta y después si existe: fuera de las
-  carpetas, la respuesta es la misma exista o no el archivo.
+- Primero se comprueba **dónde** está la ruta, solo con la cadena y sin tocar el
+  disco ni la red, y después si existe: fuera de las carpetas, la respuesta es
+  la misma exista o no el archivo. No se admiten componentes `..`.
 - Se rechazan los componentes ocultos (`.ssh`, `.env`), los enlaces simbólicos y
   las uniones que salen de la carpeta, los archivos con más de un enlace duro,
   los flujos alternativos de NTFS, los nombres de dispositivo de Windows y las

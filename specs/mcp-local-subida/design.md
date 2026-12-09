@@ -39,6 +39,70 @@ en el código y lo que se decidió al construirlo.
 - **`INTERNAL_ERROR` (local)** para un fallo propio inesperado, que la tabla del
   contrato no prevé; nunca lleva texto interno.
 
+## Precisiones sobre el contrato
+
+Decisiones donde el contrato no entra en detalle, o se aplica de forma más
+estricta. Ninguna amplía lo que el programa puede leer ni cambia el servidor.
+
+- **Contención léxica antes de tocar el disco o la red** (hallazgos 1 y 2 de
+  T16). La ruta pedida no puede llevar ningún componente `..`, y su forma
+  normalizada tiene que estar dentro de una carpeta configurada (tal como se
+  escribió o como ruta real) **antes** de cualquier `realpath`, `stat` u `open`.
+  Así una ruta que sale y vuelve a entrar no sirve de oráculo de existencia, y
+  una UNC de otro servidor no provoca una conexión SMB o WebDAV. Después siguen
+  la resolución real, la contención real y el resto de comprobaciones.
+- **Raíz de un volumen montado** (`/mnt/d`, `/Volumes/Disco`): se rechaza como
+  carpeta con `os.path.ismount`, igual que la raíz del sistema.
+- **La pregunta de confirmación lleva un prefijo del SHA-256** (hallazgo 3 de
+  T16). Con la revisión 2026-07-28 el SDK solo acepta la respuesta si la
+  pregunta se repite idéntica en la ronda siguiente; si el contenido cambió,
+  aunque no el tamaño, se vuelve a preguntar.
+- **`409 IDEMPOTENCY_CONFLICT`** se registra como defecto
+  (`evento=defecto_idempotencia`, nivel ERROR) y el mensaje sugiere
+  `nuevo_intento`, como pide la tabla del contrato.
+- **Carpeta personal:** se rechaza también cualquier carpeta que la **contenga**
+  (`/home`, `C:\Users`), no solo `~`; si no, `~/.ssh` quedaría dentro.
+- **`--carpeta` sustituye a `VINTU_MCP_CARPETAS`**: si se pasa alguna, la
+  variable se ignora (no se suman).
+- **Componentes ocultos medidos contra la carpeta configurada**, no contra el
+  *root* que la recorta: un *root* que sea él mismo una carpeta oculta no la
+  hace admisible.
+- **Formas de Windows añadidas:** además de las del contrato, se rechazan los
+  componentes que acaban en punto o espacio (Windows los quita: `x.pdf.` abriría
+  `x.pdf`), los caracteres no válidos en Windows y las rutas relativas a una
+  unidad (`C:x.pdf`, `\x.pdf`).
+- **macOS distingue mayúsculas en la comparación** aunque su sistema de archivos
+  no lo haga: una ruta con otra capitalización se rechaza (falla cerrada).
+- **Herramienta desconocida:** `NOT_FOUND`, como el MCP remoto.
+- **`INTERNAL_ERROR` (local)** para un fallo propio; con la confirmación activa,
+  cualquier fallo durante la subida responde `CONFIRMATION_UNAVAILABLE`.
+- **Código de error de la API:** se acepta cualquier código con forma
+  `[A-Z][A-Z0-9_]+`, no solo la enumeración del OpenAPI fijado, para no romper
+  el programa si la API añade uno; la deriva la avisa el trabajo semanal.
+- **`motivo`** de la operación se exige con forma de código (`[a-z][a-z0-9_]*`);
+  un texto libre se trata como respuesta inesperada (R21).
+- **La operación se devuelve con los valores de la API tal cual** (sin
+  reformatear instantes), sin `enlaces` y con los campos opcionales a `null`.
+- **Plazo de cada intento:** el plazo total de 150 s también corta el intento en
+  curso; cada intento tiene además límites de conexión (10 s) y de lectura y
+  escritura (60 s).
+- **La confirmación lee el archivo dos veces** (al preguntar y al subir) y
+  queda ligada a su SHA-256: con la revisión 2025-11-25, si el archivo cambia
+  entre la pregunta y la subida no se sube (`CONFIRMATION_UNAVAILABLE`); con la
+  2026-07-28 se vuelve a preguntar con la huella nueva.
+- **Comparación del OpenAPI:** no poder descargarlo o leerlo sale con código 2 y
+  no abre aviso; solo una diferencia real (código 1) lo abre.
+
+## Deuda conocida (para L2)
+
+- **Carrera con un directorio padre** sustituido por un enlace entre
+  `realpath(strict)` y la apertura (caso A3, que exige un agente con shell en el
+  equipo). La comprobación de la ruta real del descriptor tras abrir queda para
+  L2.
+- **`uvx vintu-mcp-local@0.1.0` resuelve los rangos de `pyproject.toml`, no el
+  lock.** En L2 se decide entre fijar versiones exactas en las dependencias
+  publicadas o documentar el riesgo.
+
 ## Alternativa descartada
 
 **Enviar el nombre original y sanearlo solo para la key.** Funciona mientras el

@@ -1,0 +1,9 @@
+{
+  "repositorio": "vintu-io/vintu-api",
+  "ruta": "openapi/v1.json",
+  "rama": "4649be4",
+  "sha": "4649be4947bd6c7d32db3e12cd97c05d94e2ff2a",
+  "copiado_el": "2026-12-08",
+  "sha256_archivo": "94344f0339f576962afe5d6f56af28ada77b2408815af56a918cfb8293e15ce0",
+  "operaciones": ["subir_comprobante", "obtener_operacion"]
+}
