@@ -20,11 +20,15 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
 ]
-# mcp 2.3.x (la matriz de T53 de api-publica-y-mcp); la versión exacta la fija uv.lock.
+# Versiones EXACTAS de las dependencias directas (deuda 7b de L2): `uvx vintu-mcp-local@X`
+# no lee uv.lock, así que un rango dejaría que una versión nueva de mcp, httpx o truststore
+# corriera en el equipo del contador sin haber pasado por la CI. Deben coincidir con
+# uv.lock (`tests/test_version.py`). Las transitivas quedan con los rangos de cada paquete:
+# riesgo documentado en specs/mcp-local-subida/design.md.
 dependencies = [
-  "mcp>=2.3,<2.4",
-  "httpx>=0.27,<1",
-  "truststore>=0.10,<1",
+  "mcp==2.3.0",
+  "httpx==0.29.0",
+  "truststore==0.10.5",
 ]
 
 [project.urls]
